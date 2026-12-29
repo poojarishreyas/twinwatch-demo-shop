@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Acme Shop</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f1720; color: #e6edf3; }
+    header { padding: 20px 28px; border-bottom: 1px solid #22303c; font-weight: 700; font-size: 20px; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
+    h1 { font-size: 22px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr)); gap: 14px; margin-top: 18px; }
+    .card { background: #16212b; border: 1px solid #22303c; border-radius: 10px; padding: 16px; }
+    .card h3 { margin: 0 0 6px; font-size: 15px; }
+    .price { color: #7fcabd; font-weight: 700; }
+    .muted { color: #8b9aa7; font-size: 13px; }
+    code { background:#0b1218; padding:2px 6px; border-radius:5px; }
+  </style>
+</head>
+<body>
+  <header>Acme Shop</header>
+  <main>
+    <h1>Products</h1>
+    <p class="muted">Served by <code>storefront</code>, data fetched live from <code>/api/products</code>
+       (gateway &rarr; api &rarr; db/cache).</p>
+    <div class="grid" id="grid"><p class="muted">Loading…</p></div>
+  </main>
+  <script>
+    fetch('/api/products')
+      .then(r => r.json())
+      .then(items => {
+        const g = document.getElementById('grid');
+        if (!items.length) { g.innerHTML = '<p class="muted">No products.</p>'; return; }
+        g.innerHTML = items.map(p =>
+          `<div class="card"><h3>${p.name}</h3>
+             <div class="price">$${Number(p.price).toFixed(2)}</div>
+             <div class="muted">${p.stock} in stock</div></div>`).join('');
+      })
+      .catch(e => { document.getElementById('grid').innerHTML =
+        '<p class="muted">API not reachable yet: ' + e + '</p>'; });
+  </script>
+</body>
+</html>

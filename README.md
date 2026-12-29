@@ -1,29 +1,43 @@
-# Acme Shop — demo microservices
+# Acme Shop — demo microservices (runnable)
 
-A small, deliberately typical e-commerce microservice stack, meant as a demo
-target for **Twinwatch / TwinStrike** — import it, build a digital twin, and run
-analyses against the twin.
+A small but **real** e-commerce microservice stack. It actually runs with
+`docker compose up` and is meant as a demo target for **Twinwatch / TwinStrike**:
+import it, build a digital twin, and run analyses against the twin.
+
+## Run it
+
+```bash
+docker compose up --build
+```
+
+Then open <http://localhost:8080> — the storefront loads products live from the
+API, which reads Postgres and caches in Redis.
+
+Quick checks:
+
+```bash
+curl localhost:8080/api/health      # {"db":"up","cache":"up"}
+curl localhost:8080/api/products    # seeded product list
+curl -X POST localhost:8080/api/orders \
+     -H 'content-type: application/json' -d '{"product_id":1,"qty":2}'
+```
 
 ## Topology
 
 | Service | Role | Exposure | Networks |
 |---|---|---|---|
-| `gateway` | Public edge (nginx) | `8080:80` (public) | edge, app |
-| `storefront` | Web UI | internal | app |
-| `auth` | Login / JWT | internal | app, data |
-| `orders` | Order processing | internal | app, data |
-| `payments` | Payment handling (critical) | internal | data |
-| `db` | PostgreSQL (critical datastore) | internal | data |
+| `gateway` | nginx reverse proxy | **`8080:80` (public)** | edge, app |
+| `storefront` | static web UI | internal | app |
+| `api` | FastAPI (products, orders) | internal `:8000` | app, data |
+| `db` | PostgreSQL (critical) | internal | data |
 | `cache` | Redis | internal | data |
-| `queue` | RabbitMQ | internal | data |
 
-`gateway` is the only public entry point. `payments` and `db` are the crown
-jewels, reachable only across the `data` network.
+`gateway` is the only public entry point. `db` is the crown jewel, reachable
+only across the `data` network, two hops in from the internet
+(internet → gateway → api → db).
 
-## Use it
+## Notes
 
-In Twinwatch → **Import from GitHub**, paste this repo's URL, then build the
-twin and run an analysis.
-
-> Credentials in this compose file are obvious placeholders for a throwaway demo
-> target. Don't reuse them anywhere real.
+- `api` builds from `./api` (Python/FastAPI); the rest are stock images.
+- The passwords in `docker-compose.yml` are obvious placeholders for a throwaway
+  demo target — don't reuse them anywhere real.
