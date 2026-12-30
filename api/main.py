@@ -10,12 +10,13 @@ import time
 import psycopg
 import redis
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from psycopg import errors as pg_errors
+from pydantic import BaseModel, Field
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://shop:shop@db:5432/shop")
 REDIS_URL = os.environ.get("REDIS_URL", "redis://cache:6379/0")
 
-app = FastAPI(title="Acme Shop API")
+app = FastAPI(title="Acme Shop API", redirect_slashes=False)
 cache = redis.from_url(REDIS_URL, decode_responses=True)
 
 
@@ -32,8 +33,8 @@ def db():
 
 
 class Order(BaseModel):
-    product_id: int
-    qty: int = 1
+    product_id: int = Field(ge=1)
+    qty: int = Field(ge=1, le=1000)
 
 
 @app.get("/")
@@ -70,22 +71,26 @@ def products():
 
 @app.post("/orders")
 def create_order(order: Order):
-    with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT stock FROM products WHERE id = %s", (order.product_id,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(404, "product not found")
-        if row[0] < order.qty:
-            raise HTTPException(409, "not enough stock")
-        cur.execute(
-            "INSERT INTO orders (product_id, qty) VALUES (%s, %s) RETURNING id",
-            (order.product_id, order.qty),
-        )
-        order_id = cur.fetchone()[0]
-        cur.execute(
-            "UPDATE products SET stock = stock - %s WHERE id = %s",
-            (order.qty, order.product_id),
-        )
-        conn.commit()
+    if order.qty < 1:
+        raise HTTPException(422, "qty must be positive")
+    try:
+        with db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE products SET stock = stock - %s WHERE id = %s AND stock >= %s",
+                (order.qty, order.product_id, order.qty),
+            )
+            if cur.rowcount == 0:
+                cur.execute("SELECT 1 FROM products WHERE id = %s", (order.product_id,))
+                if not cur.fetchone():
+                    raise HTTPException(404, "product not found")
+                raise HTTPException(409, "not enough stock")
+            cur.execute(
+                "INSERT INTO orders (product_id, qty) VALUES (%s, %s) RETURNING id",
+                (order.product_id, order.qty),
+            )
+            order_id = cur.fetchone()[0]
+            conn.commit()
+    except (OverflowError, pg_errors.DataError, pg_errors.IntegrityError):
+        raise HTTPException(422, "invalid order")
     cache.delete("products")
     return {"order_id": order_id, "product_id": order.product_id, "qty": order.qty}
