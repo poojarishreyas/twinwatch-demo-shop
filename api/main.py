@@ -10,7 +10,7 @@ import time
 import psycopg
 import redis
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://shop:shop@db:5432/shop")
 REDIS_URL = os.environ.get("REDIS_URL", "redis://cache:6379/0")
@@ -33,7 +33,7 @@ def db():
 
 class Order(BaseModel):
     product_id: int
-    qty: int = 1
+    qty: int = Field(1, ge=1)
 
 
 @app.get("/")
@@ -71,21 +71,21 @@ def products():
 @app.post("/orders")
 def create_order(order: Order):
     with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT stock FROM products WHERE id = %s", (order.product_id,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(404, "product not found")
-        if row[0] < order.qty:
+        cur.execute(
+            "UPDATE products SET stock = stock - %s WHERE id = %s AND stock >= %s RETURNING id",
+            (order.qty, order.product_id, order.qty),
+        )
+        updated = cur.fetchone()
+        if not updated:
+            cur.execute("SELECT 1 FROM products WHERE id = %s", (order.product_id,))
+            if not cur.fetchone():
+                raise HTTPException(404, "product not found")
             raise HTTPException(409, "not enough stock")
         cur.execute(
             "INSERT INTO orders (product_id, qty) VALUES (%s, %s) RETURNING id",
             (order.product_id, order.qty),
         )
         order_id = cur.fetchone()[0]
-        cur.execute(
-            "UPDATE products SET stock = stock - %s WHERE id = %s",
-            (order.qty, order.product_id),
-        )
         conn.commit()
     cache.delete("products")
     return {"order_id": order_id, "product_id": order.product_id, "qty": order.qty}
