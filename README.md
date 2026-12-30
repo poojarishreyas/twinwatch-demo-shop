@@ -13,13 +13,20 @@ docker compose up --build
 Then open <http://localhost:8080> — the storefront loads products live from the
 API, which reads Postgres and caches in Redis.
 
+Set `ORDER_API_TOKEN` in the environment (for example
+`ORDER_API_TOKEN=my-demo-token docker compose up --build`) to allow order
+creation; without it, `POST /api/orders` rejects all requests. Send the token
+as `X-API-Token` or `Authorization: Bearer <token>`, and optionally an
+`Idempotency-Key` header to deduplicate retries.
+
 Quick checks:
 
 ```bash
 curl localhost:8080/api/health      # {"db":"up","cache":"up"}
 curl localhost:8080/api/products    # seeded product list
 curl -X POST localhost:8080/api/orders \
-     -H 'content-type: application/json' -d '{"product_id":1,"qty":2}'
+     -H 'content-type: application/json' -H "x-api-token: $ORDER_API_TOKEN" \
+     -d '{"product_id":1,"qty":2}'
 ```
 
 ## Topology
